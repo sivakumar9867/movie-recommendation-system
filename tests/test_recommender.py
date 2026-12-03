@@ -1,12 +1,24 @@
 from pathlib import Path
+from html.parser import HTMLParser
 import xml.etree.ElementTree as ET
 
 import pytest
+from flask import render_template_string
 
 from app import MovieRecommender, create_app, generated_poster_svg, slugify
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+class PosterImageParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.images = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img":
+            self.images.append(dict(attrs))
 
 
 @pytest.fixture(scope="module")
@@ -138,6 +150,80 @@ def test_homepage_get_renders_the_existing_discovery_sections(client):
     assert b"Power Star" in response.data
     assert b"Search by Hero" in response.data
     assert b"Find a film" in response.data
+
+
+def test_local_poster_images_include_collision_safe_generated_fallbacks(client, recommender):
+    parser = PosterImageParser()
+    parser.feed(client.get("/").get_data(as_text=True))
+    local_posters = [
+        image
+        for image in parser.images
+        if image.get("src", "").startswith("/static/posters/")
+    ]
+
+    assert len(local_posters) >= recommender.movie_count
+    for image in local_posters:
+        title = image["alt"].removeprefix("Poster for ")
+        assert image["data-fallback"] == (
+            f"/poster-art/{recommender.poster_slugs[title]}.svg"
+        )
+        assert image["loading"] == "lazy" or image["loading"] == "eager"
+        assert image["decoding"] == "async"
+
+    fallback = client.get(local_posters[0]["data-fallback"])
+    assert fallback.status_code == 200
+    assert fallback.mimetype == "image/svg+xml"
+
+
+def test_poster_macro_keeps_alternate_then_generated_fallback(client):
+    template = (PROJECT_ROOT / "templates" / "index.html").read_text(
+        encoding="utf-8"
+    )
+    macro_start = "{% macro poster"
+    macro = (
+        macro_start
+        + template.split(macro_start, 1)[1].split("{%- endmacro %}", 1)[0]
+        + "{%- endmacro %}"
+    )
+    movie = {
+        "title": "Fixture Film",
+        "slug": "fixture-film",
+        "poster_url": "/static/posters/primary.jpg",
+        "poster_alt_url": "https://example.test/alternate.jpg",
+    }
+
+    with client.application.test_request_context():
+        markup = render_template_string(macro + "{{ poster(movie) }}", movie=movie)
+        same_url_movie = {
+            **movie,
+            "poster_alt_url": movie["poster_url"],
+        }
+        same_url_markup = render_template_string(
+            macro + "{{ poster(movie) }}", movie=same_url_movie
+        )
+
+    assert 'src="/static/posters/primary.jpg"' in markup
+    assert 'data-alternate="https://example.test/alternate.jpg"' in markup
+    assert 'data-fallback="/poster-art/fixture-film.svg"' in markup
+    assert 'data-alternate=""' in same_url_markup
+
+
+def test_poster_error_handler_attempts_alternate_svg_then_accessible_unavailable_state():
+    template = (PROJECT_ROOT / "templates" / "index.html").read_text(
+        encoding="utf-8"
+    )
+    alternate_check = template.index("if (alternate && img.dataset.alternateTried !== 'yes')")
+    alternate_attempt = template.index("img.dataset.alternateTried = 'yes';", alternate_check)
+    alternate_source = template.index("img.src = alternate;", alternate_attempt)
+    svg_check = template.index("if (fallback && img.dataset.fallbackTried !== 'yes')", alternate_source)
+    svg_attempt = template.index("img.dataset.fallbackTried = 'yes';", svg_check)
+    svg_source = template.index("img.src = fallback;", svg_attempt)
+    unavailable_state = template.index("img.hidden = true;", svg_source)
+
+    assert alternate_check < alternate_attempt < alternate_source < svg_check
+    assert svg_check < svg_attempt < svg_source < unavailable_state
+    assert "frame.setAttribute('role', 'img');" in template[unavailable_state:]
+    assert "frame.setAttribute('aria-label', `Poster unavailable for" in template[unavailable_state:]
 
 
 def test_health_reports_catalogue_and_fan_shelf_counts(client):

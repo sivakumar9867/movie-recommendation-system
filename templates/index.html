@@ -43,7 +43,7 @@
   <div class="poster-frame {{ classes }}">
     <img class="poster-image" src="{{ movie.poster_url or movie.poster_alt_url or url_for('poster_art', slug=movie.slug) }}"
          data-alternate="{{ movie.poster_alt_url if movie.poster_alt_url and movie.poster_alt_url != movie.poster_url else '' }}"
-         data-fallback="{{ url_for('poster_art', slug=movie.slug) if movie.poster_url or movie.poster_alt_url else '' }}"
+         data-fallback="{{ url_for('poster_art', slug=movie.slug) }}"
          alt="Poster for {{ movie.title }}" loading="{{ loading }}" decoding="async">
     <span class="poster-grain" aria-hidden="true"></span>
   </div>
