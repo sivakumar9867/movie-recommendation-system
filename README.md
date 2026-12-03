@@ -1,305 +1,196 @@
-# MANA CINEMA — Telugu Film Club
+# Mana Cinema — Telugu Film Club
 
-A Flask-based Telugu movie discovery and recommendation platform featuring a catalogue of 500 Telugu films.
-
-Discover movies, explore films by your favourite heroes, browse the Pawan Kalyan collection, and find your next favourite Telugu story through content-based recommendations.
-
-**500 Films. Local Posters. Personalized Discoveries.**
-
----
-
-## Preview
-
-### 01. Homepage
-
-Discover Telugu cinema through an editorial-style homepage featuring Ram Charan, Pawan Kalyan and Prabhas.
-
-![Mana Cinema - Homepage](screenshots/homepage-hero.png)
-
-### 02. Pawan Kalyan Fan Shelf
-
-Explore a dedicated collection of 12 Pawan Kalyan films.
-
-![Mana Cinema - Pawan Kalyan Fan Shelf](screenshots/pawan-kalyan-fan-shelf.png)
-
-### 03. Browse by Hero
-
-Explore movies based on your favourite Telugu film actors.
-
-![Mana Cinema - Browse by Hero](screenshots/browse-by-hero.png)
-
-### 04. Find a Film
-
-Search and explore titles from the 500-film catalogue.
-
-![Mana Cinema - Find a Film](screenshots/find-a-film.png)
-
-### 05. Mood-Based Discovery
-
-Discover movies using your preferred genres and movie preferences.
-
-![Mana Cinema - Mood-Based Discovery](screenshots/mood-based-discovery.png)
-
-### 06. Movie Recommendations
-
-Get similar movie suggestions based on your selected title.
-
-![Mana Cinema - Arjun Reddy Recommendations](screenshots/recommendations-arjun-reddy.png)
-
-### 07. Personalized Picks
-
-Explore additional recommendations based on your movie preferences.
-
-![Mana Cinema - Personalized Picks](screenshots/recommendations-personalized-picks.png)
-
-### 08. Couple Friendly Recommendations
-
-![Mana Cinema - Couple Friendly Recommendations](screenshots/recommendations-couple-friendly.png)
-
-### 09. More Movie Recommendations
-
-![Mana Cinema - More Recommendations](screenshots/recommendations-more-films.png)
-
----
+Mana Cinema is a Flask application for browsing a curated collection of 500 Telugu films and discovering recommendations from a favourite title, genre preferences, or both. Its editorial visual identity includes featured film posters, hero browsing, and a dedicated Pawan Kalyan Fan Shelf. The catalogue and poster files are stored locally; normal browsing and recommendations do not require TMDB or API credentials.
 
 ## Features
 
-- **500-Movie Catalogue:** Explore a collection of 500 Telugu films.
-- **Local Poster Library:** Movie posters are stored locally, allowing the application to run without making poster requests to an external API.
-- **Hero-Based Browsing:** Discover movies through your favourite actors.
-- **Pawan Kalyan Fan Shelf:** Dedicated collection featuring 12 films.
-- **Featured Homepage:** Three-star showcase featuring Ram Charan, Pawan Kalyan and Prabhas.
-- **Movie-Based Recommendations:** Find similar films using content similarity.
-- **Genre-Based Discovery:** Explore movies by selecting one or more genres.
-- **Combined Recommendations:** Combine a selected movie with preferred genres to influence recommendation ranking.
-- **Generated Poster Artwork:** Local SVG poster artwork is available for catalogue titles through the application's poster-art route.
-- **Responsive Interface:** Designed for an engaging movie discovery experience.
+- Browse and search 500 catalogue entries by title, actor, director, and genre.
+- Filter the collection by lead hero or Pawan Kalyan films.
+- Explore the three-film homepage showcase and the 12-film Pawan Kalyan Fan Shelf.
+- Get movie-based, genre-based, or combined content recommendations.
+- View the bundled poster assets, with locally generated SVG artwork as a fallback.
+- Use the responsive interface with keyboard navigation and screen-reader status announcements.
 
-## Recommendation Workflow
+## Screenshots
 
-Mana Cinema uses a content-based filtering approach to recommend Telugu movies.
+### Homepage
+
+![Mana Cinema - Homepage](screenshots/homepage-hero.png)
+
+### Pawan Kalyan Fan Shelf
+
+![Mana Cinema - Pawan Kalyan Fan Shelf](screenshots/pawan-kalyan-fan-shelf.png)
+
+### Browse by Hero
+
+![Mana Cinema - Browse by Hero](screenshots/browse-by-hero.png)
+
+### Find a Film
+
+![Mana Cinema - Find a Film](screenshots/find-a-film.png)
+
+### Mood-Based Discovery
+
+![Mana Cinema - Mood-Based Discovery](screenshots/mood-based-discovery.png)
+
+### Movie Recommendations
+
+![Mana Cinema - Arjun Reddy Recommendations](screenshots/recommendations-arjun-reddy.png)
+
+### Personalized Picks
+
+![Mana Cinema - Personalized Picks](screenshots/recommendations-personalized-picks.png)
+
+### Couple Friendly Recommendations
+
+![Mana Cinema - Couple Friendly Recommendations](screenshots/recommendations-couple-friendly.png)
+
+### More Movie Recommendations
+
+![Mana Cinema - More Recommendations](screenshots/recommendations-more-films.png)
+
+## Application Architecture and Request Flow
+
+The application is a small server-rendered Flask site. `app.py` loads and validates the CSV when the app starts, prepares recommendation features and the similarity matrix, and registers the homepage, health, static-file, and generated-poster routes. `templates/index.html` renders the catalogue and submitted recommendations; `static/style.css` provides the responsive styling; `static/posters/` contains the bundled movie posters.
 
 ```mermaid
 flowchart TD
-    A["500 Telugu Movie Catalogue"] --> B["Movie Information"]
-    B --> C["Genres, Synopsis, Director and Cast"]
-    C --> D["Text Feature Extraction"]
-    D --> E["TF-IDF Vectorization"]
-    E --> F["Cosine Similarity"]
-    F --> G["Movie-Based Recommendations"]
-    F --> H["Genre-Based Ranking"]
-    G --> I["Combined Recommendation Ranking"]
-    H --> I
-    I --> J["Display Recommended Movies"]
+    A["data/movies.csv"] --> B["Pandas: validate and normalize 500 rows"]
+    B --> C["Features: genres, overview, director, cast"]
+    C --> D["TF-IDF vectors and cosine-similarity matrix"]
+    E["Browser: GET / or POST /"] --> F["Flask route validates selections"]
+    F --> G["Movie / genre / combined ranking"]
+    D --> G
+    G --> H["Jinja template renders shortlist and catalogue"]
+    H --> I["Browser"]
+    I --> J["Local poster files"]
+    I --> K["/poster-art/<slug>.svg fallback"]
 ```
 
-### Recommendation Methods
+### Request flow
 
-**1. Movie-Based Recommendations**
+1. On startup, the app reads `data/movies.csv`, checks its required fields and non-empty unique titles, normalizes text and years, then builds TF-IDF vectors and cosine similarities.
+2. `GET /` renders the browse page. `POST /` accepts a catalogue movie and/or one or more known genres, validates the choices, and returns the rendered page with results or a visible form error.
+3. `GET /health` reports service status and the movie and Pawan Kalyan film counts.
+4. `GET /poster-art/<slug>.svg` generates standalone local artwork for a known title. Unknown or invalid slugs return 404.
 
-- Select a movie from the catalogue.
-- Extract its content features.
-- Calculate similarity with other movies.
-- Rank and display the top six recommendations.
+## Recommendation Methodology
 
-**2. Genre-Based Recommendations**
+The recommendation engine uses content-based filtering; it does not use ratings, user profiles, viewing history, or collaborative filtering. Each movie's text profile combines its **genres, overview, director, and cast**. Scikit-learn's `TfidfVectorizer` uses English stop words and unigram/bigram terms, then cosine similarity compares the resulting vectors.
 
-- Select one or more preferred genres.
-- Identify movies matching the selected genres.
-- Rank movies based on genre coverage and overlap.
-- Display the top recommendations.
+- **Movie-based:** Excludes the selected movie and ranks the remaining catalogue by cosine similarity.
+- **Genre-based:** Returns titles that match at least one selected genre. Its score is `matched genre count + matched genre count / union of movie and selected genres`.
+- **Combined:** Uses the movie-based cosine similarity with a `0.10` boost per matched selected genre.
 
-**3. Combined Recommendations**
+The default shortlist contains six films. Ties are resolved deterministically by similarity and then case-insensitive title for movie-based results, and by case-insensitive title for genre-only results.
 
-- Select a movie and preferred genres.
-- Calculate movie similarity.
-- Apply an additional ranking boost for matching genres.
-- Display recommendations using the combined ranking.
+## Dataset and Posters
 
-## Technology Stack
+`data/movies.csv` is the app's local catalogue. It contains 500 film records with these fields:
 
-| Technology | Purpose |
+| Field | Purpose |
 |---|---|
-| Python | Backend programming |
-| Flask | Web application framework |
-| Pandas | Movie catalogue processing |
-| Scikit-learn | Machine learning and recommendation engine |
-| TF-IDF Vectorizer | Text feature extraction |
-| Cosine Similarity | Movie similarity calculation |
-| HTML5 | Webpage structure |
-| CSS3 | Styling and responsive interface |
-| TMDB API | Optional catalogue and poster updates |
+| `title` | Catalogue title; titles must be non-empty and unique. |
+| `genres` | Pipe-separated genre names. |
+| `overview` | Synopsis text used in the movie feature profile. |
+| `director` | Director name(s) used in the feature profile. |
+| `cast` | Cast names used in the feature profile. |
+| `poster_url` | Local `/static/posters/...` URL used by the app. |
+| `poster_alt_url` | Optional alternate image URL if a bundled poster fails. |
+| `star` | Used to identify Pawan Kalyan shelf entries. |
+| `year` | Display year, normalized to avoid a `.0` suffix. |
+| `hero` | Lead-actor value used by the hero filter. |
+| `poster_local` | Local poster path recorded in the catalogue. |
 
-## Getting Started
+All 500 existing poster files are bundled under `static/posters/`. Normal app use does not fetch poster images from TMDB. If both a poster URL and optional alternate fail in a browser, the page tries the app's generated SVG route. The generated artwork is a fallback, not a replacement for the original poster assets.
 
-### Prerequisites
+## Installation and Execution
 
-- Python 3.10 or newer
-- pip package manager
-- A modern web browser
-
-### 1. Clone the Repository
+Requirements: Python 3.10 or later and pip.
 
 ```bash
 git clone https://github.com/sivakumar9867/movie-recommendation-system.git
-```
-
-### 2. Navigate to the Project Folder
-
-```bash
 cd movie-recommendation-system
+python -m venv .venv
 ```
 
-### 3. Create a Virtual Environment
-
-**Windows:**
+Activate the virtual environment:
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\activate
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
 ```
 
-**macOS / Linux:**
-
 ```bash
-python3 -m venv .venv
+# macOS / Linux
 source .venv/bin/activate
 ```
 
-### 4. Install Dependencies
+Install dependencies and run the local development server:
 
 ```bash
-pip install -r requirements.txt
-```
-
-### 5. Run the Application
-
-```bash
+python -m pip install -r requirements.txt
 python app.py
 ```
 
-### 6. Open in Browser
+Open <http://127.0.0.1:5000>. The app binds to localhost and runs with Flask debug mode disabled. Google Fonts are requested for the intended typography when online; the stylesheet includes local system-font fallbacks.
 
-Visit:
+## Configuration and Optional TMDB Scripts
 
-```text
-http://127.0.0.1:5000
-```
+The normal app has no required environment variables or API credentials. `.env.example` documents the optional `TMDB_READ_ACCESS_TOKEN` used by `scripts/sync_verified_telugu_catalog.py`. To use that script, copy `.env.example` to `.env` and add a token locally; keep `.env` private and never commit a token.
 
-**Note:** The bundled movie catalogue and local posters are included in the repository. A TMDB API token is not required for normal application usage.
+TMDB scripts are opt-in and must not be run to start the app:
 
-## Running Tests
+- `python scripts/sync_verified_telugu_catalog.py --limit 500` writes review files under `data/` without replacing `data/movies.csv`. Review the output before taking any further action. Adding `--apply` backs up and replaces the live catalogue with the script's verified output.
+- `python scripts/download_verified_posters.py` reads `data/movies_verified.csv`, downloads into `static/posters/`, and writes a review CSV; it does not replace `data/movies.csv` by default. Adding `--apply` backs up and replaces the live CSV.
 
-Install development dependencies:
+These are optional maintenance tools, not part of the application request path. The bundled 500-record catalogue and 500 local posters are the source used by the checked-in application. Do not apply a synchronization output unless intentionally reviewing and changing the catalogue.
 
-```bash
-pip install -r requirements-dev.txt
-```
+## Tests and Checks
 
-Run the test suite:
+Install the development dependency and run pytest:
 
 ```bash
+python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-The test suite covers catalogue validation, the Pawan Kalyan collection, movie recommendations, genre filtering, combined recommendations and title slug generation.
-
-## Optional Catalogue Refresh
-
-The project includes scripts for synchronizing catalogue data and downloading verified posters.
-
-To use TMDB for optional catalogue updates:
-
-1. Copy `.env.example` to `.env`.
-2. Add your TMDB API Read Access Token.
-3. Run the relevant scripts in the `scripts/` directory.
-
-Keep `.env` private. Never commit your API token to GitHub.
+The tests cover catalogue and local poster integrity, recommendation modes and ranking, form validation, homepage and health routes, generated poster responses, SVG XML validity, and dynamic text escaping.
 
 ## Project Structure
 
 ```text
 movie-recommendation-system/
-│
 ├── app.py
-├── requirements.txt
-├── requirements-dev.txt
-│
 ├── data/
 │   └── movies.csv
-│
 ├── scripts/
-│   ├── sync_verified_telugu_catalog.py
-│   └── download_verified_posters.py
-│
+│   ├── download_verified_posters.py
+│   └── sync_verified_telugu_catalog.py
+├── screenshots/
+├── static/
+│   ├── posters/             # 500 local poster assets
+│   └── style.css
 ├── templates/
 │   └── index.html
-│
-├── static/
-│   ├── style.css
-│   └── posters/
-│       └── 500 local poster images
-│
-├── screenshots/
-│   ├── homepage-hero.png
-│   ├── pawan-kalyan-fan-shelf.png
-│   ├── browse-by-hero.png
-│   ├── find-a-film.png
-│   ├── mood-based-discovery.png
-│   ├── recommendations-arjun-reddy.png
-│   ├── recommendations-personalized-picks.png
-│   ├── recommendations-couple-friendly.png
-│   └── recommendations-more-films.png
-│
 ├── tests/
 │   └── test_recommender.py
-│
 ├── .env.example
-├── .gitignore
-├── LICENSE
-└── README.md
+├── requirements-dev.txt
+└── requirements.txt
 ```
 
-## Learning Outcomes
+## Limitations and Future Improvements
 
-Through this project, I explored and practised:
+- The catalogue is a fixed, curated collection and is not exhaustive; information quality depends on its source data.
+- Recommendations compare text metadata, so they do not capture nuanced meaning or personal taste beyond the selected title and genres.
+- There are no accounts, saved preferences, ratings, watchlists, or live catalogue updates.
+- The TMDB scripts are optional and their output requires review before applying it to the checked-in catalogue.
 
-- Building a full-stack web application using Python and Flask.
-- Working with structured movie datasets using Pandas.
-- Implementing content-based recommendation systems.
-- Understanding TF-IDF vectorization and cosine similarity.
-- Extracting useful features from movie descriptions and metadata.
-- Implementing movie-based and genre-based recommendation methods.
-- Managing and serving locally stored movie posters.
-- Designing responsive user interfaces using HTML and CSS.
-- Writing automated tests using Pytest.
-- Managing project versions and documentation using Git and GitHub.
-
-## Future Improvements
-
-- Add user accounts and personalized watchlists.
-- Introduce movie ratings and feedback.
-- Improve recommendation quality with additional content features.
-- Add advanced search and filtering options.
-- Introduce language, year and rating-based filters.
-- Add movie details pages with richer information.
-- Explore collaborative filtering alongside content-based recommendations.
-- Deploy the application to a cloud platform.
+Possible future work includes richer search and movie detail pages, additional curated filters, user-managed watchlists, and evaluating other recommendation methods against the current content-based baseline.
 
 ## Poster and Data Rights
 
-Movie posters, promotional artwork and other third-party visual materials remain the property of their respective copyright owners.
+Movie posters, promotional artwork, and other third-party visual materials remain the property of their respective rights holders. Their inclusion does not transfer ownership or grant permission for commercial use, republication, or redistribution; the source-code licence does not automatically apply to third-party artwork.
 
-Their inclusion in this project does not transfer ownership or grant permission for commercial use, republication or redistribution. The source-code licence does not automatically apply to third-party artwork.
-
-Mana Cinema is an independent student project and is not affiliated with TMDB, film studios, actors or other rights holders.
-
-## About the Project
-
-**Mana Cinema — Telugu Film Club** is an independent project built to explore Telugu cinema through movie discovery and content-based recommendation techniques.
-
-The project combines Python-based recommendation logic with a Flask web interface and a locally stored movie poster collection.
-
----
-
-**Built with Python, Flask and ❤️ for Telugu Cinema.**
+Mana Cinema is an independent student project and is not affiliated with TMDB, film studios, actors, or other rights holders.
