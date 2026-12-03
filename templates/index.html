@@ -11,7 +11,6 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script>
-    // Capture image errors from the start of parsing, before any card image can fail.
     document.addEventListener('error', event => {
       const img = event.target;
       if (!(img instanceof HTMLImageElement)) return;
@@ -21,18 +20,31 @@
         img.src = alternate;
         return;
       }
-      const movieCard = img.closest('.catalog-card, .result-card');
-      if (movieCard) movieCard.remove();
+      const fallback = (img.dataset.fallback || '').trim();
+      if (fallback && img.dataset.fallbackTried !== 'yes') {
+        img.dataset.fallbackTried = 'yes';
+        img.classList.add('is-fallback');
+        img.src = fallback;
+        return;
+      }
+      img.hidden = true;
+      const frame = img.closest('.poster-frame');
+      if (frame) {
+        frame.classList.add('poster-unavailable');
+        frame.setAttribute('role', 'img');
+        frame.setAttribute('aria-label', `Poster unavailable for ${img.alt.replace(/^Poster for /, '')}`);
+      }
     }, true);
   </script>
 </head>
 <body>
-{% macro poster(movie, classes='') -%}
+<a class="skip-link" href="#main-content">Skip to content</a>
+{% macro poster(movie, classes='', loading='lazy') -%}
   <div class="poster-frame {{ classes }}">
-    <img class="poster-image" src="{{ movie.poster_url or movie.poster_alt_url }}"
-         data-alternate="{{ movie.poster_alt_url if movie.poster_url else '' }}"
-         alt="Original poster for {{ movie.title }}" loading="lazy"
-         onerror="if(this.dataset.alternate){const next=this.dataset.alternate;this.dataset.alternate='';this.src=next;}else{const card=this.closest('.catalog-card,.result-card,.hero-poster,.starting-poster');if(card)card.hidden=true;this.closest('.poster-frame')?.classList.add('poster-unavailable');document.dispatchEvent(new Event('mana:poster-failed'));}">
+    <img class="poster-image" src="{{ movie.poster_url or movie.poster_alt_url or url_for('poster_art', slug=movie.slug) }}"
+         data-alternate="{{ movie.poster_alt_url if movie.poster_alt_url and movie.poster_alt_url != movie.poster_url else '' }}"
+         data-fallback="{{ url_for('poster_art', slug=movie.slug) }}"
+         alt="Poster for {{ movie.title }}" loading="{{ loading }}" decoding="async">
     <span class="poster-grain" aria-hidden="true"></span>
   </div>
 {%- endmacro %}
@@ -47,7 +59,7 @@
   <a class="header-button" href="#discover">Pick tonight's film <span>↗</span></a>
 </header>
 <div class="ticker" aria-label="Mana Cinema tagline"><div class="ticker-track"><span>మన సినిమా</span><i>✳</i><span>STORIES FROM HOME</span><i>✳</i><span>ONE MORE SHOW</span><i>✳</i><span>మన సినిమా</span><i>✳</i><span>STORIES FROM HOME</span><i>✳</i><span>ONE MORE SHOW</span></div></div>
-<main>
+<main id="main-content">
   <section class="hero" id="top">
     <div class="hero-copy">
       <p class="kicker"><span class="kicker-dot"></span> A LITTLE TELUGU CINEMA, A LOT OF FEELING</p>
@@ -60,9 +72,9 @@
     <div class="hero-stage">
       <div class="stage-paper stage-paper-one"></div><div class="stage-paper stage-paper-two"></div>
       <div class="stage-label"><span>FEATURED CHAPTER</span><b>THREE STARS · ONE SCREEN</b></div>
-      <div class="hero-poster hero-poster-back">{{ poster(stage_movies.ram_charan, 'poster-ram-charan') if stage_movies.ram_charan else '' }}</div>
-      <div class="hero-poster hero-poster-mid">{{ poster(stage_movies.prabhas, 'poster-prabhas') if stage_movies.prabhas else '' }}</div>
-      <div class="hero-poster hero-poster-front">{{ poster(stage_movies.pawan_kalyan, 'poster-pawan') if stage_movies.pawan_kalyan else '' }}</div>
+      <div class="hero-poster hero-poster-back">{{ poster(stage_movies.ram_charan, 'poster-ram-charan', 'eager') if stage_movies.ram_charan else '' }}</div>
+      <div class="hero-poster hero-poster-mid">{{ poster(stage_movies.prabhas, 'poster-prabhas', 'eager') if stage_movies.prabhas else '' }}</div>
+      <div class="hero-poster hero-poster-front">{{ poster(stage_movies.pawan_kalyan, 'poster-pawan', 'eager') if stage_movies.pawan_kalyan else '' }}</div>
       <div class="stage-caption"><strong>RAM CHARAN · PAWAN KALYAN · PRABHAS</strong><span>THREE FAVOURITES OF TELUGU CINEMA</span></div>
       <div class="stage-orbit orbit-one"></div><div class="stage-orbit orbit-two"></div>
     </div>
@@ -96,11 +108,11 @@
   <section class="hero-explore-section" id="explore-heroes">
     <div class="hero-explore-heading"><div><p class="kicker">THE STARS OF TELUGU CINEMA</p><h2>Find films by <em>hero.</em></h2><p>Open the hero search to browse the actors in this collection.</p></div><span class="hero-explore-mark">నటుడు<br><b>✳</b></span></div>
     <button type="button" class="hero-search-toggle" id="hero-search-toggle" aria-expanded="false" aria-controls="hero-chip-list">
-      <span>Search by Hero</span><span class="hero-search-toggle-icon" aria-hidden="true">＋</span>
+      <span id="hero-search-toggle-label">Search by Hero</span><span class="hero-search-toggle-icon" aria-hidden="true">＋</span>
     </button>
     <div class="hero-chip-list" id="hero-chip-list" role="group" aria-label="Filter films by lead actor" hidden>
-      <button type="button" class="hero-chip is-active" data-hero-filter="all">All heroes</button>
-      {% for hero in heroes %}<button type="button" class="hero-chip" data-hero-filter="{{ hero|lower }}">{{ hero }}</button>{% endfor %}
+      <button type="button" class="hero-chip is-active" data-hero-filter="all" aria-pressed="true">All heroes</button>
+      {% for hero in heroes %}<button type="button" class="hero-chip" data-hero-filter="{{ hero|lower }}" aria-pressed="false">{{ hero }}</button>{% endfor %}
     </div>
     <p class="hero-filter-note" id="hero-filter-note" aria-live="polite">Select “Search by Hero” to open the actor list.</p>
   </section>
@@ -109,9 +121,9 @@
     <div class="section-topline"><p class="kicker">THE MOVIE SHELF</p><span class="section-index">VOL. 01 / {{ movie_count }} TITLES</span></div>
     <div class="collection-heading"><div><h2>Find a film.<br><em>Find a feeling.</em></h2><p>Choose a title you love to discover stories with a similar spirit.</p></div><div class="collection-note"><span class="note-star">✳</span><span>THE COLLECTION<br>IS ALWAYS GROWING</span></div></div>
     <div class="catalog-tools">
-      <label class="search-field"><span>⌕</span><input id="movie-search" type="search" placeholder="Search a title, actor or director…" autocomplete="off" aria-label="Search movies"><kbd>/</kbd></label>
-      <div class="filter-tabs" role="group" aria-label="Filter the collection"><button type="button" class="filter-tab is-active" data-filter="all">All films</button><button type="button" class="filter-tab" data-filter="pawan">Pawan Kalyan</button></div>
-      <span id="search-count" class="catalog-count">{{ movie_count }} FILMS</span>
+      <label class="search-field" for="movie-search"><span aria-hidden="true">⌕</span><input id="movie-search" type="search" placeholder="Search a title, actor or director…" autocomplete="off" aria-label="Search movies"><kbd aria-hidden="true">/</kbd></label>
+      <div class="filter-tabs" role="group" aria-label="Filter the collection"><button type="button" class="filter-tab is-active" data-filter="all" aria-pressed="true" aria-controls="catalog-grid">All films</button><button type="button" class="filter-tab" data-filter="pawan" aria-pressed="false" aria-controls="catalog-grid">Pawan Kalyan</button></div>
+      <span id="search-count" class="catalog-count" role="status" aria-live="polite" aria-atomic="true">{{ movie_count }} FILMS</span>
     </div>
     <div class="catalog-grid" id="catalog-grid">
       {% for movie in movies %}
@@ -125,7 +137,7 @@
       </form>
       {% endfor %}
     </div>
-    <p class="no-results" id="no-results" hidden>No films found. Try a different search.</p>
+    <p class="no-results" id="no-results" role="status" aria-live="polite" hidden>No films found. Try a different search.</p>
   </section>
 
   <section class="discover-section" id="discover">
@@ -133,17 +145,17 @@
     <div class="discover-form-wrap">
       <form method="post" action="{{ url_for('index') }}#results" id="recommend-form" class="discover-form">
         <div class="form-block"><div class="form-heading"><span>01</span><div><h3>Start with a movie</h3><p>Optional — pick something you enjoyed.</p></div></div><label for="movie-select" class="sr-only">Choose a movie</label><select id="movie-select" name="movie"><option value="">No movie — choose by genre</option>{% for title in movie_titles %}<option value="{{ title }}" {% if selected_movie == title %}selected{% endif %}>{{ title }}</option>{% endfor %}</select></div>
-        <div class="form-block"><div class="form-heading"><span>02</span><div><h3>Choose your genres</h3><p>Pick one or more to match your mood.</p></div></div><div class="genre-grid">{% for genre in genres %}<label class="genre-chip"><input type="checkbox" name="genres" value="{{ genre }}" {% if genre in selected_genres %}checked{% endif %}><span>{{ genre }}</span></label>{% endfor %}</div></div>
-        <div class="form-bottom"><p id="selected-summary" aria-live="polite">No preferences selected yet.</p><div><button class="btn btn-green" type="submit">Find my recommendations <span>↗</span></button><a href="{{ url_for('index') }}#discover" class="clear-link">Clear</a></div></div>
+        <div class="form-block"><div class="form-heading"><span>02</span><div><h3 id="genre-heading">Choose your genres</h3><p>Pick one or more to match your mood.</p></div></div><div class="genre-grid" role="group" aria-labelledby="genre-heading">{% for genre in genres %}<label class="genre-chip"><input type="checkbox" name="genres" value="{{ genre }}" {% if genre in selected_genres %}checked{% endif %}><span>{{ genre }}</span></label>{% endfor %}</div></div>
+        <div class="form-bottom"><p id="selected-summary" role="status" aria-live="polite">No preferences selected yet.</p><div><button class="btn btn-green" type="submit">Find my recommendations <span aria-hidden="true">↗</span></button><a href="{{ url_for('index') }}#discover" class="clear-link">Clear</a></div></div>
         {% if error %}<div class="form-error" role="alert">{{ error }}</div>{% endif %}
       </form>
     </div>
   </section>
 
   {% if request.method == 'POST' %}
-  <section class="results-section" id="results">
+  <section class="results-section" id="results" aria-labelledby="results-title">
     <div class="section-topline"><p class="kicker">YOUR PERSONAL SHORTLIST</p><span class="section-index">{{ recommendations|length }} MATCHES</span></div>
-    <div class="results-heading"><h2>{% if selected_movie %}Because you liked <em>{{ selected_movie }}.</em>{% else %}A little more <em>your style.</em>{% endif %}</h2><p>{% if selected_genres %}YOUR GENRES · {{ selected_genres|join(' / ') }}{% else %}BASED ON YOUR SELECTED FILM{% endif %}</p></div>
+    <div class="results-heading"><h2 id="results-title">{% if selected_movie %}Because you liked <em>{{ selected_movie }}.</em>{% else %}A little more <em>your style.</em>{% endif %}</h2><p>{% if selected_genres %}YOUR GENRES · {{ selected_genres|join(' / ') }}{% else %}BASED ON YOUR SELECTED FILM{% endif %}</p></div>
     {% if selected_info %}<div class="starting-point"><div class="starting-poster">{{ poster(selected_info) }}</div><div><small>YOUR STARTING POINT</small><h3>{{ selected_info.title }}</h3><p>{{ selected_info.overview }}</p><span>{{ selected_info.genres|join(' · ') }}</span></div></div>{% endif %}
     {% if recommendations %}<div class="results-grid">{% for movie in recommendations %}<article class="result-card"><div class="result-art">{{ poster(movie) }}<span class="result-number">{{ '%02d'|format(loop.index) }}</span></div><div class="result-copy"><small class="result-genres">{{ movie.genres|join(' / ') }}</small><h3>{{ movie.title }}</h3><p class="result-director">A film by {{ movie.director }}</p><p class="result-overview">{{ movie.overview }}</p>{% if mode == 'genres' %}<span class="match-score">{{ (movie.genre_coverage * 100)|round|int }}% GENRE MATCH</span>{% else %}<span class="match-score">{{ (movie.similarity * 100)|round|int }}% CONTENT SIMILARITY</span>{% endif %}{% if movie.matched_genres %}<div class="match-tags">{% for genre in movie.matched_genres %}<span>{{ genre }}</span>{% endfor %}</div>{% endif %}</div></article>{% endfor %}</div>{% else %}<div class="empty-state"><span>✳</span><h3>No close matches this time.</h3><p>Try another title or combine a few genres for a wider search.</p></div>{% endif %}
   </section>
@@ -161,13 +173,16 @@
   const heroNote = document.querySelector('#hero-filter-note');
   const heroSearchToggle = document.querySelector('#hero-search-toggle');
   const heroChipList = document.querySelector('#hero-chip-list');
+  const heroSearchToggleLabel = document.querySelector('#hero-search-toggle-label');
   heroSearchToggle?.addEventListener('click', () => {
     const isOpen = heroSearchToggle.getAttribute('aria-expanded') === 'true';
     heroSearchToggle.setAttribute('aria-expanded', String(!isOpen));
     if (heroChipList) heroChipList.hidden = isOpen;
     const icon = heroSearchToggle.querySelector('.hero-search-toggle-icon');
     if (icon) icon.textContent = isOpen ? '＋' : '−';
+    if (heroSearchToggleLabel) heroSearchToggleLabel.textContent = isOpen ? 'Search by Hero' : 'Hide hero filters';
     if (!isOpen) heroChipList?.querySelector('.hero-chip')?.focus({ preventScroll: true });
+    else heroSearchToggle.focus({ preventScroll: true });
   });
   let activeHero = 'all';
   const count = document.querySelector('#search-count');
@@ -189,19 +204,33 @@
   heroTabs.forEach(tab => tab.addEventListener('click', () => {
     activeHero = tab.dataset.heroFilter;
     activeFilter = 'all';
-    tabs.forEach(item => item.classList.toggle('is-active', item.dataset.filter === 'all'));
-    heroTabs.forEach(item => item.classList.toggle('is-active', item === tab));
+    tabs.forEach(item => {
+      const active = item.dataset.filter === 'all';
+      item.classList.toggle('is-active', active);
+      item.setAttribute('aria-pressed', String(active));
+    });
+    heroTabs.forEach(item => {
+      const active = item === tab;
+      item.classList.toggle('is-active', active);
+      item.setAttribute('aria-pressed', String(active));
+    });
     if (heroNote) heroNote.textContent = activeHero === 'all' ? 'Showing films from every hero. Select a name to narrow the collection.' : `Showing films led by ${tab.textContent.trim()}.`;
     filterCatalog();
-    document.querySelector('#collection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelector('#collection')?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start'
+    });
   }));
   tabs.forEach(tab => tab.addEventListener('click', () => {
     activeFilter = tab.dataset.filter;
-    tabs.forEach(item => item.classList.toggle('is-active', item === tab));
+    tabs.forEach(item => {
+      const active = item === tab;
+      item.classList.toggle('is-active', active);
+      item.setAttribute('aria-pressed', String(active));
+    });
     filterCatalog();
   }));
   search?.addEventListener('input', filterCatalog);
-  document.addEventListener('mana:poster-failed', () => { filterCatalog(); });
   document.addEventListener('keydown', event => {
     if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
       event.preventDefault(); search?.focus();

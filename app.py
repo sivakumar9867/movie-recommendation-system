@@ -35,7 +35,7 @@ def generated_poster_svg(movie: dict) -> bytes:
     c1, c2, accent = palette.get(genres[0] if genres else "Drama", ("#49758a", "#162b49", "#eac27a"))
     title_raw = str(movie.get("title", "MANA CINEMA"))
     title = escape(title_raw)
-    director = escape(str(movie.get("director", "Telugu cinema")))
+    director = escape(str(movie.get("director", "Telugu cinema")).upper())
     genre_text = escape(" / ".join(genres[:3]))
     year = escape(str(movie.get("year", "")))
     is_power_star = str(movie.get("star", "")).casefold() == "pawan kalyan"
@@ -89,7 +89,7 @@ def generated_poster_svg(movie: dict) -> bytes:
 {centerpiece}
 {title_svg}
 <text x="200" y="493" text-anchor="middle" fill="#fff2dc" font-family="Arial,sans-serif" font-size="13">{genre_text}</text>
-<text x="200" y="520" text-anchor="middle" fill="#fff2dc" opacity=".85" font-family="Arial,sans-serif" font-size="10">DIR. {director.upper()}</text>
+<text x="200" y="520" text-anchor="middle" fill="#fff2dc" opacity=".85" font-family="Arial,sans-serif" font-size="10">DIR. {director}</text>
 <text x="200" y="551" text-anchor="middle" fill="{accent}" font-family="Arial,sans-serif" font-size="11" letter-spacing="3">{year}</text>
 </svg>'''
     return svg.encode("utf-8")
@@ -120,6 +120,17 @@ class MovieRecommender:
         movies = movies[movies["title"] != ""].reset_index(drop=True)
         if movies.empty or movies["title"].duplicated().any():
             raise ValueError("The catalogue must contain unique, non-empty movie titles.")
+        used_slugs = set()
+        self.poster_slugs = {}
+        for title in movies["title"]:
+            base_slug = slugify(title) or "movie"
+            slug = base_slug
+            suffix = 2
+            while slug in used_slugs:
+                slug = f"{base_slug}-{suffix}"
+                suffix += 1
+            self.poster_slugs[title] = slug
+            used_slugs.add(slug)
         movies["features"] = movies.apply(self._features, axis=1)
         self.movies = movies
         self.vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
@@ -148,7 +159,7 @@ class MovieRecommender:
     def movie_info(self, row):
         return {
             "title": row["title"],
-            "slug": slugify(row["title"]),
+            "slug": self.poster_slugs[row["title"]],
             "genres": self.split_genres(row["genres"]),
             "director": row["director"] or "Not listed",
             "overview": row["overview"] or "No synopsis available.",
@@ -171,6 +182,8 @@ class MovieRecommender:
         return [self.movie_info(row) for _, row in rows.iterrows()]
 
     def recommend(self, title, preferred_genres=None, top_n=6):
+        if not isinstance(top_n, int) or isinstance(top_n, bool) or top_n < 1:
+            raise ValueError("top_n must be a positive integer.")
         if title not in self.index:
             raise ValueError("Choose a movie from the catalogue.")
         preferred = set(preferred_genres or [])
@@ -190,6 +203,8 @@ class MovieRecommender:
         return results[:top_n]
 
     def recommend_by_genres(self, genres, top_n=6):
+        if not isinstance(top_n, int) or isinstance(top_n, bool) or top_n < 1:
+            raise ValueError("top_n must be a positive integer.")
         selected = set(genres or [])
         if not selected:
             raise ValueError("Choose at least one genre.")
@@ -215,7 +230,10 @@ def create_app(test_config=None):
         app.config.update(test_config)
     recommender = MovieRecommender()
     app.extensions["recommender"] = recommender
-    by_slug = {slugify(title): recommender.get_movie(title) for title in recommender.index}
+    by_slug = {
+        recommender.poster_slugs[title]: recommender.get_movie(title)
+        for title in recommender.index
+    }
 
     def select_stage_movie(hero_name, preferred_titles):
         """Pick a featured actor film whose poster is present in the local project."""
@@ -261,6 +279,7 @@ def create_app(test_config=None):
         content = generated_poster_svg(movie)
         response = Response(content, mimetype="image/svg+xml")
         response.headers["Cache-Control"] = "public, max-age=86400"
+        response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
     @app.get("/health")
